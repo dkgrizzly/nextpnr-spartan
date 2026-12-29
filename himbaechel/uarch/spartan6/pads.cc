@@ -221,6 +221,43 @@ void place_pads(Context *ctx, const Pads &pads)
         taken.insert(b);
         ci->attrs[id_BEL] = std::string(ctx->nameOfBel(b));
     }
+
+    // Co-locate ILOGIC2 / OLOGIC2 cells with their paired IOB (z+1 and z+2 in the same tile)
+    IdString id_ILOGIC2 = ctx->id("ILOGIC2"), id_OLOGIC2 = ctx->id("OLOGIC2");
+    for (CellInfo *ci : cells) {
+        if (ci->attrs.count(id_BEL))
+            continue;
+        if (ci->type == id_ILOGIC2) {
+            NetInfo *dn = ci->getPort(ctx->id("D"));
+            CellInfo *iob = dn ? dn->driver.cell : nullptr;
+            if (iob && iob->type == id_IOB && iob->attrs.count(id_BEL)) {
+                Loc l = ctx->getBelLocation(ctx->getBelByNameStr(iob->attrs.at(id_BEL).as_string()));
+                BelId lbel = ctx->getBelByLocation(Loc(l.x, l.y, l.z + 1));
+                if (lbel != BelId() && ctx->getBelType(lbel) == id_ILOGIC2)
+                    ci->attrs[id_BEL] = std::string(ctx->nameOfBel(lbel));
+            }
+        } else if (ci->type == id_OLOGIC2) {
+            CellInfo *iob = nullptr;
+            for (IdString pname : {ctx->id("OQ"), ctx->id("TQ")}) {
+                NetInfo *on = ci->getPort(pname);
+                if (!on)
+                    continue;
+                for (auto &usr : on->users)
+                    if (usr.cell->type == id_IOB && usr.cell->attrs.count(id_BEL)) {
+                        iob = usr.cell;
+                        break;
+                    }
+                if (iob)
+                    break;
+            }
+            if (iob) {
+                Loc l = ctx->getBelLocation(ctx->getBelByNameStr(iob->attrs.at(id_BEL).as_string()));
+                BelId obel = ctx->getBelByLocation(Loc(l.x, l.y, l.z + 2));
+                if (obel != BelId() && ctx->getBelType(obel) == id_OLOGIC2)
+                    ci->attrs[id_BEL] = std::string(ctx->nameOfBel(obel));
+            }
+        }
+    }
 }
 
 } // namespace s6
