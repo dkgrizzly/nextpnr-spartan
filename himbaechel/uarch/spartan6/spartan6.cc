@@ -99,14 +99,25 @@ struct Spartan6Impl : HimbaechelAPI
         init_uarch_constids(arch);
         // xc6slx16csg324-3: the part's database, its package, its speed grade
         std::smatch m;
-        if (!std::regex_match(device, m, std::regex("(xc6slx[0-9]+)([a-z]+[0-9]+)(?:-([0-9]))?")))
+        if (!std::regex_match(device, m, std::regex("(xc6slx[0-9]+)([a-z]+[0-9]+)(?:-([0-9][a-zA-Z]?))?")))
             log_error("Unknown Spartan-6 device '%s' (e.g. xc6slx16csg324-3).\n", device.c_str());
         arch->load_chipdb(stringf("spartan6/chipdb-%s.bin", m[1].str().c_str()));
         std::string pkg = m[2].str();
         for (auto &c : pkg)
             c = toupper(c);
         arch->set_package(pkg);
-        arch->set_speed_grade("3");
+        std::string grade = "3";
+        if (m[3].matched) {
+            std::string req = m[3].str();
+            IdString req_id = arch->id(req);
+            for (const auto &sg : arch->chip_info->speed_grades) {
+                if (IdString(sg.name) == req_id) {
+                    grade = req;
+                    break;
+                }
+            }
+        }
+        arch->set_speed_grade(grade);
     }
 
     void init(Context *ctx) override
